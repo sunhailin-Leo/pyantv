@@ -83,6 +83,19 @@ class TestDashIntegration(unittest.TestCase):
         finally:
             _restore_dash(saved)
 
+    def test_to_dash_sandbox_allows_only_scripts(self):
+        """允许图表脚本执行，但不授予同源权限或其他沙盒豁免。"""
+        chart = MagicMock()
+        chart.render_embed.return_value = "<html>chart</html>"
+        mock_dash, _, saved = _inject_mock_dash()
+        try:
+            dash_mod.to_dash(chart)
+            self.assertEqual(
+                mock_dash.html.Iframe.call_args.kwargs["sandbox"], "allow-scripts"
+            )
+        finally:
+            _restore_dash(saved)
+
     def test_to_dash_calls_chart_render_embed_once(self):
         """M-RENDER-EMBED-CALLED: mock chart 调用后 render_embed 恰被调用一次。
 
@@ -135,9 +148,7 @@ class TestDashIntegration(unittest.TestCase):
         user_style = {"border": "1px solid", "width": "50%"}
         mock_dash, _, saved = _inject_mock_dash()
         try:
-            dash_mod.to_dash(
-                mock_chart, width="100%", height="400px", style=user_style
-            )
+            dash_mod.to_dash(mock_chart, width="100%", height="400px", style=user_style)
             kwargs = mock_dash.html.Iframe.call_args[1]
             style = kwargs["style"]
             # 保留 style 中的非冲突字段
