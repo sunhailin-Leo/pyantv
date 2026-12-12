@@ -39,6 +39,15 @@ def _build_html(chart) -> str:
 class TestRenderValidation(unittest.TestCase):
     """HTML 渲染 + DOM 结构验证测试。"""
 
+    def assertCanvasExists(self, result):
+        errors = result.js_exceptions + result.console_errors
+        self.assertTrue(
+            result.canvas_exists,
+            f"Canvas missing; browser errors={errors}; "
+            f"failed requests={result.failed_requests}; "
+            f"container={result.container_exists}",
+        )
+
     def test_line_renders_canvas(self):
         """Line 图表渲染后应产生 canvas 元素。"""
         chart = (
@@ -55,7 +64,7 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists, "Canvas should exist after render")
+        self.assertCanvasExists(result)
         self.assertGreater(result.canvas_width, 0, "Canvas width should be > 0")
         self.assertGreater(result.canvas_height, 0, "Canvas height should be > 0")
 
@@ -75,7 +84,7 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists)
+        self.assertCanvasExists(result)
         self.assertTrue(result.container_exists, "Chart container div should exist")
 
     def test_point_renders_canvas(self):
@@ -94,7 +103,7 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists)
+        self.assertCanvasExists(result)
 
     def test_area_renders_canvas(self):
         """Area 面积图渲染后应产生 canvas 元素。"""
@@ -111,7 +120,7 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists)
+        self.assertCanvasExists(result)
 
     def test_pie_chart_renders_canvas(self):
         """饼图（Interval + stackY + theta）渲染后应产生 canvas 元素。"""
@@ -131,7 +140,7 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists)
+        self.assertCanvasExists(result)
 
     def test_no_js_errors(self):
         """渲染过程中不应产生 JS 控制台错误。"""
@@ -190,7 +199,7 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists)
+        self.assertCanvasExists(result)
         self.assertEqual(len(result.js_exceptions), 0)
 
     def test_full_pipeline_renders(self):
@@ -220,6 +229,6 @@ class TestRenderValidation(unittest.TestCase):
         html = _build_html(chart)
         result = validate_render(html, chart_id=chart.chart_id)
 
-        self.assertTrue(result.canvas_exists)
+        self.assertCanvasExists(result)
         self.assertTrue(result.container_exists)
         self.assertEqual(len(result.js_exceptions), 0)
