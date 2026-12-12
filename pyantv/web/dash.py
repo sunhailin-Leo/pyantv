@@ -50,7 +50,8 @@ def to_dash(
 
     .. note::
 
-        图表隔离在 iframe 沙盒中，跨组件的 Dash 回调无法直接读取图表交互事件
+        iframe 允许图表脚本执行，但不与父页面共享同源权限；跨组件的 Dash
+        回调无法直接读取图表交互事件
         （如点击 / 筛选）。该限制不在本函数解决，需要跨组件交互时请在应用层
         自行处理。
 
@@ -70,8 +71,7 @@ def to_dash(
         import dash
     except ImportError:
         raise ImportError(
-            "Dash is required for to_dash(). "
-            "Install it with: pip install dash"
+            "Dash is required for to_dash(). " "Install it with: pip install dash"
         )
 
     html_content = chart.render_embed()
@@ -82,4 +82,8 @@ def to_dash(
     if height is not None:
         merged_style["height"] = height
 
-    return dash.html.Iframe(srcDoc=html_content, style=merged_style or None)
+    return dash.html.Iframe(
+        srcDoc=html_content,
+        sandbox="allow-scripts",
+        style=merged_style or None,
+    )
