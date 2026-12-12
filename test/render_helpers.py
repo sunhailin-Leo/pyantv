@@ -8,9 +8,12 @@
 """
 
 import asyncio
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional
 
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright
 
 
@@ -24,6 +27,7 @@ class RenderResult:
     console_errors: List[str] = field(default_factory=list)
     console_warnings: List[str] = field(default_factory=list)
     js_exceptions: List[str] = field(default_factory=list)
+    failed_requests: List[str] = field(default_factory=list)
     chart_instance_exists: bool = False
     container_exists: bool = False
     page_title: str = ""
@@ -55,27 +59,54 @@ async def _validate_render_async(
         )
 
         page.on("pageerror", lambda exc: result.js_exceptions.append(str(exc)))
+        page.on(
+            "requestfailed",
+            lambda request: result.failed_requests.append(
+                f"{request.url}: {request.failure}"
+            ),
+        )
+        page.on(
+            "response",
+            lambda response: (
+                result.failed_requests.append(f"{response.url}: HTTP {response.status}")
+                if response.status >= 400
+                else None
+            ),
+        )
+
+        g2_asset = os.environ.get("PYANTV_TEST_G2_ASSET")
+        if g2_asset:
+            g2_file = Path(g2_asset)
+            if not g2_file.is_file():
+                raise FileNotFoundError(f"Missing pinned G2 test asset: {g2_file}")
+
+            async def serve_test_asset(route):
+                if route.request.url == "https://unpkg.com/@antv/g2/dist/g2.min.js":
+                    await route.fulfill(
+                        path=g2_file, content_type="application/javascript"
+                    )
+                else:
+                    await route.abort()
+
+            await page.route("**/*", serve_test_asset)
 
         await page.set_content(html_content, wait_until="networkidle")
 
         try:
             await page.wait_for_selector("canvas", timeout=wait_timeout_ms)
-        except Exception:
-            await browser.close()
-            return result
+        except PlaywrightTimeoutError:
+            pass  # Still collect DOM state and browser diagnostics below.
 
         result.page_title = await page.title()
 
-        canvas_info = await page.evaluate(
-            """() => {
+        canvas_info = await page.evaluate("""() => {
             const canvas = document.querySelector('canvas');
             return canvas ? {
                 exists: true,
                 width: canvas.width,
                 height: canvas.height,
             } : { exists: false, width: 0, height: 0 };
-        }"""
-        )
+        }""")
         result.canvas_exists = canvas_info["exists"]
         result.canvas_width = canvas_info["width"]
         result.canvas_height = canvas_info["height"]
@@ -85,15 +116,13 @@ async def _validate_render_async(
                 f"!!document.getElementById('{chart_id}')"
             )
 
-        result.chart_instance_exists = await page.evaluate(
-            """() => {
+        result.chart_instance_exists = await page.evaluate("""() => {
             const scripts = document.querySelectorAll('script');
             for (const s of scripts) {
                 if (s.textContent.includes('new G2.Chart')) return true;
             }
             return false;
-        }"""
-        )
+        }""")
 
         await browser.close()
 
