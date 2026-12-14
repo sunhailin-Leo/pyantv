@@ -49,7 +49,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Keep Python 3.9 and the locked Playwright browser supported.
+        os: [ubuntu-24.04, macos-latest, windows-latest]
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -70,7 +71,7 @@ jobs:
     # `playwright install chromium`，否则真实拉起浏览器的测试会以
     # "Executable doesn't exist at .../chrome-headless-shell" 失败。
     #
-    # 为避免每次 CI 都重复下载（5 OS × 5 Python = 15 个 job），用
+    # 为避免每次 CI 都重复下载（3 OS × 5 Python = 15 个 job），用
     # actions/cache 缓存浏览器目录。cache key 绑定 OS + 实际安装的
     # Playwright 版本号，依赖升级时自动失效重建。
     #
@@ -92,7 +93,7 @@ jobs:
           ~/.cache/ms-playwright
           ~/Library/Caches/ms-playwright
           ~\AppData\Local\ms-playwright
-        key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}-chromium
+        key: playwright-${{ matrix.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}-chromium
     - name: Install Playwright browsers (Linux, always run for system deps)
       if: runner.os == 'Linux'
       run: uv run playwright install --with-deps chromium
@@ -101,6 +102,13 @@ jobs:
       run: uv run playwright install chromium
     - name: Build sdist + wheel (PEP 517)
       run: uv run python -m build
+    - name: Prepare pinned G2 for render validation
+      shell: bash
+      run: |
+        mkdir -p .ci-g2
+        npm pack @antv/g2@5.2.11 --ignore-scripts --pack-destination .ci-g2
+        tar -xzf .ci-g2/antv-g2-5.2.11.tgz -C .ci-g2 package/dist/g2.min.js
+        echo "PYANTV_TEST_G2_ASSET=.ci-g2/package/dist/g2.min.js" >> "$GITHUB_ENV"
     - name: Run unit tests with coverage
       run: uv run pytest -v --cov-config=.coveragerc --cov=./ --cov-fail-under=95 test/
     - name: Upload coverage reports to Codecov
